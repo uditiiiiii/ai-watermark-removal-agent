@@ -48,12 +48,21 @@ async function encode(source, destination, decoded, pixels, mask) {
   await pipeline.toFile(destination);
 }
 
-export async function inspectImage(file, maxPixels) {
+export async function inspectImage(file, maxPixels, { metadataOnly = false } = {}) {
+  if (metadataOnly && path.extname(file).toLowerCase() !== '.bmp') {
+    const metadata = await sharp(file, { limitInputPixels: maxPixels }).metadata();
+    if (!metadata.width || !metadata.height || (maxPixels && metadata.width * metadata.height > maxPixels)) {
+      throw new Error('Unsupported or oversized image');
+    }
+    return { width: metadata.width, height: metadata.height, format: metadata.format, orientation: metadata.orientation || 1, channels: metadata.channels };
+  }
   const decoded = await decode(file, maxPixels);
   return { width: decoded.metadata.width, height: decoded.metadata.height, format: decoded.metadata.format, orientation: decoded.metadata.orientation || 1, channels: decoded.channels };
 }
 
 export async function processImage(source, destination, options = {}) {
+  const reportStage = options.onStage ?? (() => {});
+  reportStage('scanning');
   let decoded;
   try { decoded = await decode(source, options.maxPixels); }
   catch (error) {
@@ -96,7 +105,7 @@ export async function processImage(source, destination, options = {}) {
       return { status: 'manual_review', watermarkDetected: true, reason: 'the mask overlaps transparent pixels', detection };
     }
     try {
-      const restored = await inpaintLama(decoded, mask, signature?.crop);
+      const restored = await inpaintLama(decoded, mask, signature?.crop, reportStage);
       // LaMa already feathered the changed pixels. Include their fringe during encoding.
       const encodeMask = Uint8Array.from(mask, (value, i) => {
         const offset = i * decoded.channels;
@@ -104,14 +113,17 @@ export async function processImage(source, destination, options = {}) {
           restored[offset + 1] !== decoded.raw[offset + 1] || restored[offset + 2] !== decoded.raw[offset + 2] ? 255 : 0;
       });
       await encode(source, destination, decoded, restored, encodeMask);
-      const output = await inspectImage(destination);
+      reportStage('checking');
+      const output = await inspectImage(destination, options.maxPixels, { metadataOnly: options.metadataOnly });
       if (output.width !== width || output.height !== height || output.orientation !== (orientation || 1)) {
         throw new Error('output dimensions or orientation changed');
       }
       const result = await fs.readFile(destination);
       const residual = signature?.mask
         ? ((await matchHousiey(result, width, height))?.confidence ?? 0) >= 0.24
-        : (await detectWatermark(result, decoded.metadata, { ...options, diagonalDetection: false })).found;
+        : (await detectWatermark(result, decoded.metadata, {
+          ...options, ocrAngles: detection.detectedAngle ? [0, detection.detectedAngle] : [0]
+        })).found;
       if (residual) throw new Error('a watermark was detected after inpainting');
       return { status: 'processed', watermarkDetected: true, method: 'LaMa (local)', detection, output };
     } catch (error) {
@@ -119,8 +131,10 @@ export async function processImage(source, destination, options = {}) {
       return { status: 'manual_review', watermarkDetected: true, reason: error.message, detection };
     }
   }
+  reportStage('restoring');
   const best = inpaint(decoded.raw, width, height, decoded.channels, mask, 4);
   await encode(source, destination, decoded, best, mask);
+  reportStage('checking');
   const output = await inspectImage(destination);
   if (output.width !== decoded.metadata.width || output.height !== decoded.metadata.height) throw new Error('output dimensions changed');
   return { status: 'processed', watermarkDetected: true, detection, output };

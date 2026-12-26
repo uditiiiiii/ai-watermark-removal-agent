@@ -3,6 +3,8 @@ const imageFormat = /\.(jpe?g|png|webp|bmp|tiff?|avif|hei[cf])$/i;
 const byteLimit = 4 * 1024 * 1024;
 const archiveLimit = 128 * 1024 * 1024;
 const fileLimit = 300;
+const groupLimit = 3;
+let activeJob;
 
 function safePath(value) {
   const name = value.replaceAll('\\', '/');
@@ -47,40 +49,110 @@ function reportFor(job, elapsed) {
   };
 }
 
+function saveResult(job, relativePath, blob, result) {
+  if (job.outputs.has(relativePath)) return;
+  job.outputs.set(relativePath, blob);
+  job.files.push({ relativePath, ...result });
+  job.completed++;
+}
+
+function setStage(job, stage, relativePath) {
+  if (job.stage === stage && job.current === relativePath) return;
+  job.stage = stage;
+  job.current = relativePath;
+  job.stageStarted = Date.now();
+}
+
+async function restoreGroup(job, group) {
+  const form = new FormData();
+  for (const [relative, image] of group) {
+    form.append('images', image, `input${imageFormat.exec(relative)[0].toLowerCase()}`);
+  }
+  setStage(job, 'uploading', group[0][0]);
+  const response = await fetch('/api/process', {
+    method: 'POST', body: form, signal: AbortSignal.timeout(295_000)
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw new Error(problem.error || `Processing request failed (${response.status}).`);
+  }
+  if (!response.body || !response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    throw new Error('The server did not start a progress stream.');
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const chunks = group.map(() => []);
+  function handle(line) {
+    if (!line) return;
+    const { type, index, stage, report, data, edited } = JSON.parse(line);
+    if (!Number.isInteger(index) || !group[index]) throw new Error('Invalid processing progress response.');
+    const [relative, original] = group[index];
+    if (type === 'stage') setStage(job, stage, relative);
+    if (type === 'image') {
+      setStage(job, 'receiving', relative);
+      chunks[index].push(Uint8Array.from(atob(data), letter => letter.charCodeAt(0)));
+    }
+    if (type === 'result') {
+      if (edited && !chunks[index].length) throw new Error('The restored photo was missing from the response.');
+      saveResult(job, relative, edited ? new Blob(chunks[index]) : original, report);
+    }
+  }
+  let pending = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (pending + value).split('\n');
+      pending = lines.pop();
+      for (const line of lines) handle(line);
+    }
+    handle(pending);
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  if (group.some(([name]) => !job.outputs.has(name))) throw new Error('The server ended processing before sending every result.');
+}
+
 async function processJob(job) {
   const started = performance.now();
-  for (const [relativePath, blob] of job.inputs) {
+  const inputs = Array.from(job.inputs);
+  let offset = 0;
+  while (offset < inputs.length) {
     if (job.phase === 'paused') await new Promise(resolve => { job.wake = resolve; });
-    job.current = relativePath;
-    try {
-      if (blob.size > byteLimit) throw new Error('This image exceeds the 4 MiB live limit. Use the local dashboard.');
-      const response = await fetch('/api/process', { method: 'POST', headers: {
-        'Content-Type': 'application/octet-stream', 'X-Image-Extension': imageFormat.exec(relativePath)[0]
-      }, body: blob });
-      if (!response.ok) {
-        const problem = await response.json().catch(() => ({}));
-        throw new Error(problem.error || `Processing request failed (${response.status}).`);
-      }
-      const result = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(response.headers.get('X-Restoration-Result')), letter => letter.charCodeAt(0))));
-      job.outputs.set(relativePath, await response.blob());
-      job.files.push({ relativePath, ...result });
-    } catch (error) {
-      job.outputs.set(relativePath, blob);
-      job.files.push({ relativePath, status: 'manual_review', reason: error.message });
+    const [relative, image] = inputs[offset];
+    if (image.size > byteLimit) {
+      saveResult(job, relative, image, { status: 'manual_review', reason: 'This image exceeds the 4 MiB live limit. Use the local dashboard.' });
+      offset++;
+      continue;
     }
-    job.completed++;
+    const group = [];
+    let bytes = 0;
+    while (offset < inputs.length && group.length < groupLimit && bytes + inputs[offset][1].size <= byteLimit) {
+      bytes += inputs[offset][1].size;
+      group.push(inputs[offset++]);
+    }
+    try {
+      await restoreGroup(job, group);
+    } catch (error) {
+      const reason = error.name === 'TimeoutError'
+        ? 'Live processing exceeded its time limit. Your original was kept.'
+        : error.message;
+      for (const [name, original] of group) saveResult(job, name, original, { status: 'manual_review', reason });
+    }
   }
   job.report = reportFor(job, performance.now() - started);
   job.phase = 'completed';
+  activeJob = undefined;
 }
 
 function summary(job) {
-  const { id, name, phase, total, completed, current, report } = job;
-  return { id, name, phase, total, completed, current, report };
+  const { id, name, phase, total, completed, current, report, stage, stageStarted, error } = job;
+  return { id, name, phase, total, completed, current, report, stage, stageStarted, error };
 }
 
 export async function cloudJobApi(url, options) {
   if (url === '/api/jobs' && options?.method === 'POST') {
+    if (activeJob) throw new Error('A batch is already running. Finish or resume it before starting another.');
     const inputs = await loadInputs(options.body);
     const bytes = inputs.reduce((sum, [, blob]) => sum + blob.size, 0);
     if (!inputs.length || inputs.length > fileLimit || bytes > archiveLimit) throw new Error('Choose 1–300 supported images totaling up to 128 MiB.');
@@ -100,8 +172,14 @@ export async function cloudJobApi(url, options) {
   const job = batches.get(id);
   if (!job) throw new Error('Batch not found.');
   if (action === 'start' && job.phase === 'ready') {
+    if (activeJob) throw new Error('A batch is already running.');
+    activeJob = job.id;
     job.phase = 'processing';
-    void processJob(job);
+    void processJob(job).catch(error => {
+      job.phase = 'failed';
+      job.error = error.message;
+      activeJob = undefined;
+    });
   }
   if (action === 'pause' && job.phase === 'processing') job.phase = 'paused';
   if (action === 'resume' && job.phase === 'paused') {

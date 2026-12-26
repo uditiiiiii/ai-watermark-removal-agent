@@ -50,6 +50,14 @@ const phaseLabels = {
   ready: 'Ready', inventory: 'Scanning files', processing: 'Restoring images',
   paused: 'Paused', completed: 'Complete', failed: 'Failed'
 };
+const stageLabels = {
+  uploading: 'Sending photos to Vercel',
+  scanning: 'Scanning for the watermark',
+  model_loading: 'Loading the LaMa model',
+  restoring: 'Restoring the photo',
+  checking: 'Checking for watermark traces',
+  receiving: 'Receiving the restored photo'
+};
 
 async function refreshHistory() {
   const jobs = await api('/api/jobs');
@@ -120,10 +128,13 @@ function updateMetrics(job = {}) {
 function renderProgress(job) {
   const total = job.total || 0;
   const done = job.completed || 0;
-  $('#phase').textContent = phaseLabels[job.phase] || job.phase;
+  const stage = job.phase === 'processing' && stageLabels[job.stage];
+  $('#phase').textContent = stage || (phaseLabels[job.phase] || job.phase);
   $('#progressBar').style.width = `${total ? done / total * 100 : job.phase === 'completed' ? 100 : 0}%`;
   $('#count').textContent = `${done} / ${total}`;
-  $('#current').textContent = job.error || job.current || job.name;
+  const elapsed = stage && job.stageStarted ? Math.max(0, Math.floor((Date.now() - job.stageStarted) / 1000)) : null;
+  const detail = stage ? `Photo ${Math.min(done + 1, total)} of ${total} · ${job.current}${elapsed === null ? '' : ` · ${elapsed}s`}` : null;
+  $('#current').textContent = job.error || detail || job.current || job.name;
   $('#pause').classList.toggle('hidden', !['inventory', 'processing'].includes(job.phase));
   $('#resume').classList.toggle('hidden', job.phase !== 'paused');
   updateMetrics(job);
@@ -207,6 +218,7 @@ function renderResults(report) {
 api('/api/restoration').then(({ advanced, cloud }) => {
   cloudMode = Boolean(cloud);
   if (cloudMode) {
+    $('#pause').textContent = 'Pause after group';
     $('#restorationMethod').textContent = advanced
       ? 'LaMa enabled · Up to 4 MiB per image · Download results before closing this tab.'
       : 'LaMa is unavailable on this deployment.';

@@ -16,7 +16,9 @@ Choose a password of at least 16 characters when prompted. Open [the local dashb
 
 Import the repository as a Vercel project and set a sensitive, server-side environment variable named `DASHBOARD_PASSWORD` before deploying. Use a unique password of at least 16 characters. The sign-in username is `admin`. Without a configured password, the deployment returns an access-configuration error.
 
-The live version processes each image in a Vercel Function. Each image must be up to 4 MiB and 25 megapixels. The browser holds the batch and builds the ZIP, so download your results and report before closing or refreshing the tab. The function's scratch files are removed after the request. Use the local dashboard for larger individual files and persistent history.
+The live version sends up to three images per request within a 4 MiB total, so those images reuse the same LaMa session. Each image must be up to 4 MiB and 25 megapixels. Progress updates show the current photo, model loading when needed, restoration and quality checks. If a request ends early, finished results are retained and unfinished photos are flagged for review. In the live dashboard, pause takes effect after the current group.
+
+The browser holds the batch and builds the ZIP, so download your results and report before closing or refreshing the tab. The function removes its image scratch files after processing. Use the local dashboard for larger individual files and persistent history.
 
 ## Command line
 

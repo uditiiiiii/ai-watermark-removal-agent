@@ -19,8 +19,9 @@ export async function detectWatermark(inputBuffer, metadata, options = {}) {
   const maxSide = options.ocrMaxSide || 2200;
   const scale = Math.min(1, maxSide / Math.max(width, height));
   const scaledWidth = Math.round(width * scale), scaledHeight = Math.round(height * scale);
-  const angles = options.diagonalDetection === false ? [0] : [0, 20, -20, 30, -30];
+  const angles = options.ocrAngles ?? (options.diagonalDetection === false ? [0] : [0, 20, -20, 30, -30]);
   let words = [];
+  let detectedAngle = 0;
   for (const angle of angles) {
     let pipeline = sharp(inputBuffer, { failOn: 'none' }).resize({ width: scaledWidth, height: scaledHeight, fit: 'fill' });
     if (angle) pipeline = pipeline.rotate(angle, { background: '#ffffff' });
@@ -42,7 +43,10 @@ export async function detectWatermark(inputBuffer, metadata, options = {}) {
       }};
     });
     words.push(...mappedWords);
-    if (mappedWords.some(word => word.confidence >= 35 && WATERMARK_HINT.test(word.text))) break;
+    if (mappedWords.some(word => word.confidence >= 35 && WATERMARK_HINT.test(word.text))) {
+      detectedAngle = angle;
+      break;
+    }
   }
   const candidates = [];
   const protectedMatches = [];
@@ -68,6 +72,7 @@ export async function detectWatermark(inputBuffer, metadata, options = {}) {
     safeToProcess: boxes.length > 0 && !touchesProtected && !unsafeCoverage,
     boxes,
     words: candidates.map(c => c.text),
+    detectedAngle,
     protectedWords: protectedMatches.map(p => p.text),
     coverage,
     reason: touchesProtected ? 'watermark mask overlaps protected project text' : unsafeCoverage ? 'detected region is too large for safe automatic restoration' : boxes.length ? 'high-confidence watermark text detected' : 'no high-confidence watermark detected'

@@ -19,6 +19,7 @@ async function loadRuntime() {
 }
 const size = 512;
 let sessionPromise;
+let sessionReady = false;
 let signaturePromise;
 
 export async function lamaAvailable() {
@@ -69,6 +70,7 @@ function getSession() {
       const session = await ort.InferenceSession.create(model, {
         executionProviders: ['cpu'], intraOpNumThreads: cloud ? 1 : 4
       });
+      sessionReady = true;
       return { ort, session };
     }).catch(error => {
       sessionPromise = undefined;
@@ -186,7 +188,10 @@ function cropForMask(mask, width, height) {
   };
 }
 
-export async function inpaintLama(decoded, mask, crop) {
+export async function inpaintLama(decoded, mask, crop, onStage = () => {}) {
+  if (!sessionReady) onStage('model_loading');
+  const { ort, session } = await getSession();
+  onStage('restoring');
   const { width, height } = decoded.metadata;
   const { channels, raw } = decoded;
   const box = crop ?? cropForMask(mask, width, height);
@@ -205,7 +210,6 @@ export async function inpaintLama(decoded, mask, crop) {
   for (let c = 0; c < 3; c++) {
     for (let i = 0; i < plane; i++) imageData[c * plane + i] = smallImage[i * 3 + c] / 255;
   }
-  const { ort, session } = await getSession();
   const prediction = await session.run({
     image: new ort.Tensor('float32', imageData, [1, 3, size, size]),
     mask: new ort.Tensor('float32', Float32Array.from(smallMask, value => value ? 1 : 0), [1, 1, size, size])
