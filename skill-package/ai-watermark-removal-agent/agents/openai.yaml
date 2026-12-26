@@ -1,0 +1,7 @@
+interface:
+  display_name: "AI Watermark Removal Agent"
+  short_description: "Conservative local watermark restoration"
+  brand_color: "#77E3B2"
+  default_prompt: "Use $ai-watermark-removal-agent to remove watermarks from these authorized images while preserving every filename and folder."
+policy:
+  allow_implicit_invocation: true

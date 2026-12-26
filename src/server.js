@@ -41,15 +41,13 @@ for (const entry of savedJobs) {
   }
 }
 app.use(async (req, res, next) => {
-  if (process.env.DASHBOARD_PASSWORD || process.env.DASHBOARD_REQUIRE_PASSWORD === '1') {
-    const status = authorize(req.get('authorization'));
-    if (status !== 200) {
-      const response = authError(status);
-      response.headers.forEach((value, name) => res.set(name, value));
-      return res.status(status).send(await response.text());
-    }
-    res.set('Cache-Control', 'no-store');
+  const status = authorize(req.get('authorization'));
+  if (status !== 200) {
+    const response = authError(status);
+    response.headers.forEach((value, name) => res.set(name, value));
+    return res.status(status).send(await response.text());
   }
+  res.set('Cache-Control', 'no-store');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !permitsMutation({
     origin: req.get('origin'), fetchSite: req.get('sec-fetch-site'), host: req.get('host')
   })) return res.status(403).json({ error: 'Cross-site requests are blocked.' });
