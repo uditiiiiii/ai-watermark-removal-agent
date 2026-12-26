@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "pnpm install --frozen-lockfile --ignore-scripts",
+  "outputDirectory": "public",
+  "buildCommand": "node scripts/build-vercel.js",
+  "functions": {
+    "api/process.js": {
+      "maxDuration": 300,
+      "includeFiles": "assets/housiey/**",
+      "excludeFiles": "{runtime,verification,sample-input,sample-output*,test,skill-package,.pnpm-store}/**"
+    }
+  },
+  "headers": [{ "source": "/(.*)", "headers": [
+    { "key": "Cache-Control", "value": "private, no-store" },
+    { "key": "X-Content-Type-Options", "value": "nosniff" },
+    { "key": "X-Frame-Options", "value": "DENY" }
+  ] }]
+}

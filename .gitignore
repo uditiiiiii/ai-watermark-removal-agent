@@ -1,0 +1,17 @@
+node_modules/
+.pnpm/
+.pnpm-store/
+runtime/
+sample-input/
+Processed/
+*.log
+sample-output*/
+verification/
+.watermark-agent-reports/
+eng.traineddata
+work-*.png
+.env
+.env.*
+!.env.example
+.vercel/
+public/vendor/

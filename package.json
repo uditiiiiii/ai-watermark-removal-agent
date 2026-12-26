@@ -1,0 +1,31 @@
+{
+  "name": "ai-watermark-removal-agent",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "description": "Local-first, conservative watermark removal workflow with filename and folder preservation.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node src/cli.js",
+    "test": "node --test test/*.test.js",
+    "validate-skill": "node scripts/validate-skill.js",
+    "make-sample": "node scripts/make-sample.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@vercel/functions": "4.0.8",
+    "adm-zip": "^0.5.16",
+    "archiver": "^7.0.1",
+    "bmp-js": "^0.1.0",
+    "express": "^5.1.0",
+    "multer": "^2.0.2",
+    "fflate": "0.8.2",
+    "onnxruntime-node": "1.21.1",
+    "sharp": "^0.34.3",
+    "tesseract.js": "^6.0.1"
+  }
+}

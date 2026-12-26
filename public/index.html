@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI Watermark Removal Agent</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/dashboard.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-icon" aria-hidden="true">↗</span><span>Watermark Removal<small>Image restoration</small></span></a>
+    <nav aria-label="Dashboard navigation">
+      <a href="#overview">Overview</a>
+      <a href="#new-batch">New batch</a>
+      <a href="#history">Batch history</a>
+    </nav>
+    <div class="local-status"><span></span> Local workspace</div>
+  </aside>
+  <main id="overview">
+    <header><h1>Restoration dashboard</h1><p>Remove watermarks from authorized images and review the results.</p></header>
+    <div class="dashboard-metrics" aria-label="Selected batch totals">
+      <div class="stat"><span>Images in batch</span><strong id="metricImages">—</strong></div>
+      <div class="stat"><span>Restored</span><strong id="metricRestored">—</strong></div>
+      <div class="stat"><span>Needs review</span><strong id="metricReview">—</strong></div>
+      <div class="stat"><span>Failed</span><strong id="metricFailed">—</strong></div>
+    </div>
+    <section id="new-batch" class="panel upload-panel">
+      <h2>New batch</h2>
+      <p class="selection" id="restorationMethod">Checking local restoration engine…</p>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-mode="images">Upload Images</button>
+        <button class="tab" data-mode="folder">Select Folder</button>
+        <button class="tab" data-mode="zip">Upload ZIP</button>
+      </div>
+      <label class="drop" id="dropZone"><input id="picker" type="file" multiple accept="image/*,.tif,.tiff,.bmp,.avif,.heic,.heif"><span class="drop-icon">＋</span><strong id="dropTitle">Choose images</strong><small id="dropHint">JPG, PNG, WEBP, BMP, TIFF, AVIF or HEIC</small></label>
+      <div id="selection" class="selection">Nothing selected</div>
+      <button id="start" class="primary" disabled>Start Processing</button>
+    </section>
+    <section id="progressPanel" class="panel hidden">
+      <div class="section-head"><div><span class="eyebrow">LIVE PROGRESS</span><h2 id="phase">Preparing</h2></div><div class="controls"><button id="pause" class="secondary">Pause</button><button id="resume" class="secondary hidden">Resume</button></div></div>
+      <div class="progress"><div id="progressBar"></div></div><div class="progress-meta"><span id="current">Scanning files…</span><strong id="count">0 / 0</strong></div>
+    </section>
+    <section id="results" class="panel hidden">
+      <div class="section-head"><div><span class="eyebrow">QUALITY CONTROL</span><h2>Processing report</h2></div><div class="controls"><a id="downloadReport" class="secondary">View Report</a><a id="downloadAll" class="secondary">Download All Images</a><a id="downloadZip" class="primary compact">Download ZIP</a></div></div>
+      <div id="stats" class="stats"></div>
+      <div id="reviews"></div>
+      <div id="previews" class="previews"></div>
+    </section>
+    <section id="history" class="panel">
+      <h2>Batch history</h2>
+      <div id="historyList" class="history-list"><p class="selection">No batches yet.</p></div>
+    </section>
+  </main>
+  <dialog id="imageInspector" class="image-inspector" aria-labelledby="inspectorTitle">
+    <div class="inspector-header">
+      <h2 id="inspectorTitle">Compare images</h2>
+      <div class="controls">
+        <button type="button" class="secondary" id="showBefore" aria-pressed="false">Before</button>
+        <button type="button" class="secondary" id="showAfter" aria-pressed="true">After</button>
+        <button type="button" class="secondary" id="toggleZoom" aria-pressed="false">100% zoom</button>
+        <form method="dialog"><button class="secondary">Close</button></form>
+      </div>
+    </div>
+    <div class="inspector-image" id="inspectorViewport" tabindex="0" aria-label="Image preview">
+      <img id="inspectedImage" alt="">
+    </div>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+allowBuilds:
+  sharp: set this to true or false
+  tesseract.js: set this to true or false
+onlyBuiltDependencies:
+  - sharp
+  - tesseract.js

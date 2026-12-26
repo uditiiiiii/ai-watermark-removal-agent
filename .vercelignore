@@ -1,0 +1,11 @@
+runtime/
+verification/
+sample-input/
+sample-output*/
+.watermark-agent-reports/
+.pnpm-store/
+node_modules/
+.env*
+*.log
+eng.traineddata
+work-*.png
